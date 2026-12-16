@@ -123,6 +123,7 @@ pgx.getGEOcounts.archs4 <- function(id, h5.file) {
 #' @return Counts matrix (genes x samples), or NULL if recount has no match.
 #' @export
 pgx.getGEOcounts.recount <- function(accession) {
+  .require_pkgs(c("recount", "MultiAssayExperiment"), "pgx.getGEOcounts.recount")
   id <- accession
   is.valid.id <- is.GEO.id.valid(id)
   if (!is.valid.id) stop("[pgx.getGEOcounts.recount] FATAL: ID is invalid. Exiting.")
@@ -176,6 +177,7 @@ pgx.getGEOcounts.recount <- function(accession) {
 #' @return List with \code{expr}, \code{samples} and \code{source}, or NULL.
 #' @export
 pgx.getArrayExpress.data <- function(accession) {
+  .require_pkgs(c("ArrayExpress", "Biobase"), "pgx.getArrayExpress.data")
   id <- accession
   valid.ID <- is.GEO.id.valid(id)
   if (!valid.ID) {

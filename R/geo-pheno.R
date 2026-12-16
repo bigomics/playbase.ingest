@@ -8,7 +8,8 @@
 #' field is returned as a vector.
 #' @export
 eset.getPhenoData <- function(eset, field) {
-  pData(phenoData(eset))[, field]
+  .require_pkgs("Biobase", "eset.getPhenoData")
+  Biobase::pData(Biobase::phenoData(eset))[, field]
 }
 
 #' Parse phenotype columns from sample titles
@@ -79,6 +80,7 @@ title2pheno <- function(title, split = NULL, trim = TRUE, summarize = TRUE) {
 #' @param split Delimiter to split titles on; guessed when NULL.
 #' @export
 eset.parsePhenoFromTitle <- function(title, split = NULL) {
+  .require_pkgs("msa", "eset.parsePhenoFromTitle")
   if (!all(grepl(split, title))) {
     return(NULL)
   }

@@ -17,8 +17,8 @@ annotation, clustering, statistics.
    no `playbase::` calls. `playbase` depends on this package, so the reverse
    is a cycle.
 2. **Need a playbase helper? Copy it.** Put the copy in `R/utils.R`, marked
-   `@noRd` and not exported. The five helpers already there are copies of
-   this kind.
+   `@noRd` and not exported. The helpers already there are copies of
+   this kind, plus `.require_pkgs()`.
 3. **Exported names are API.** `playbase` and downstream apps call them as
    `playbase.ingest::fn()`. Don't rename exports or change what they return
    without checking those callers.
@@ -27,11 +27,18 @@ annotation, clustering, statistics.
    defines a function with the same name as one exported here. When you move
    a function from playbase to this package, delete it from playbase in the
    same change.
-5. **Every package an exported function calls goes in Imports.** Call it as
-   `pkg::fn()`. playbase installs this package with its Imports only, so a
-   package that is only in Suggests is missing at runtime and the feature
-   breaks. Suggests is for test-only packages (`testthat`, `arrow`), which
-   tests guard with `skip_if_not_installed()`.
+5. **The upload core runs with Imports only.** `read.R`, `read-table.R`,
+   `check*.R`, `validate.R`, `read-gmt.R` and `read-multiomics.R` may call
+   only the packages in Imports (`data.table`, `bit64`, `Matrix`, `rhdf5`
+   and base). The BigOmics r-service installs this package with Imports
+   only. Platform and repository readers (GEO, ArrayExpress, recount,
+   Seurat/single-cell, Olink) keep their packages in Suggests. Call them as
+   `pkg::fn()` and put `.require_pkgs("pkg", "fn_name")` at the top of the
+   function (or on the one branch that needs it), so a missing package
+   stops with a clear message. Consumers that need those readers install
+   the packages themselves. `tests/testthat/test-optional-deps.R` fails on
+   an unguarded `pkg::` call. Tests that use such a package guard with
+   `skip_if_not_installed()`.
 6. **Epigenomics (IDAT) ingestion is left out on purpose for now.** It lives
    in `playbase.epigenetics`.
 
@@ -72,7 +79,8 @@ File names follow the function family: `read-*`, `check*`, `validate`,
    sample metadata. Prefix messages with `[playbase.ingest::read_<format>]`.
 2. **Roxygen:** a title, `@param` for every argument, `@return` and
    `@export`. `R CMD check` warns about any mismatch.
-3. **Dependencies:** add any new package to Imports in `DESCRIPTION`.
+3. **Dependencies:** a package only this reader needs goes in Suggests, with
+   `.require_pkgs()` (rule 5). Imports is for the upload core.
 4. **Fixture:**
    - small, shareable files go in `inst/extdata/` and are reached with
      `example_file()`;

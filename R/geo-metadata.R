@@ -34,6 +34,7 @@ pgx.getGEOmetadata <- function(accession) {
 #' @return The GSE header (a named list: title, summary, design, ...), or NULL.
 #' @export
 pgx.getGEOexperimentInfo <- function(id) {
+  .require_pkgs("GEOquery", "pgx.getGEOexperimentInfo")
   is.valid.id <- is.GEO.id.valid(id)
   if (!is.valid.id) stop("[pgx.getGEOexperimentInfo] FATAL: ID is invalid. Exiting.")
   id <- as.character(id)
@@ -56,6 +57,7 @@ pgx.getGEOexperimentInfo <- function(id) {
 #' @return Data frame of sample metadata, or NULL.
 #' @export
 pgx.getGEOmetadata.fromGSM <- function(id) {
+  .require_pkgs("GEOquery", "pgx.getGEOmetadata.fromGSM")
   is.valid.id <- is.GEO.id.valid(id)
   if (!is.valid.id) stop("[pgx.getGEOmetadata.fromGSM] FATAL: ID is invalid. Exiting.")
   id <- as.character(id)
@@ -134,6 +136,7 @@ pgx.getGEOmetadata.fromGSM <- function(id) {
 #' @return Data frame of sample metadata, or NULL.
 #' @export
 pgx.getGEOmetadata.fromEset <- function(id) {
+  .require_pkgs(c("GEOquery", "Biobase"), "pgx.getGEOmetadata.fromEset")
   is.valid.id <- is.GEO.id.valid(id)
   if (!is.valid.id) stop("[pgx.getGEOmetadata.fromEset] FATAL: ID is invalid. Exiting.")
   id <- as.character(id)
@@ -164,6 +167,7 @@ pgx.getGEOmetadata.fromEset <- function(id) {
 #' @return Data frame of sample metadata.
 #' @export
 pgx.getGEOmetadata.fromEset.helper <- function(eset) {
+  .require_pkgs("Biobase", "pgx.getGEOmetadata.fromEset.helper")
   if (!class(eset) %in% "ExpressionSet") {
     message("[pgx.getGEOmetadata.fromEset.helper] Error: eset must be of class 'ExpressionSet'")
     return(NULL)

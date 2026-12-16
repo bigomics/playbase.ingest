@@ -4,6 +4,7 @@
 #' @return Sample metadata matrix (samples on rows; metadata on columns)
 #' @export
 read_Olink_NPX <- function(NPX_data) {
+  .require_pkgs("OlinkAnalyze", "read_Olink_NPX")
   NPX <- try(OlinkAnalyze::read_NPX(NPX_data), silent = TRUE)
   if (inherits(NPX, "try-error")) {
     message("[read_Olink_NPX]: Uploaded file does not adhere with standard Olink format.")
