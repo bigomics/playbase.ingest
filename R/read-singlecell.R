@@ -12,6 +12,7 @@
 #' \code{playbase::pgx.clusterSamples}); run them on the result if needed.
 #' @export
 seurat2pgx <- function(obj) {
+  .require_pkgs("Seurat", "seurat2pgx")
   message("[seurat2pgx] creating PGX object...")
 
   pgx <- list()
@@ -69,6 +70,7 @@ pgx.read_singlecell_counts <- function(filename) {
   }
 
   if (grepl("[.]h5$", filename)) {
+    .require_pkgs("Seurat", "pgx.read_singlecell_counts")
     counts <- Seurat::Read10X_h5(filename, use.names = TRUE, unique.features = TRUE)
   }
 
@@ -80,6 +82,7 @@ pgx.read_singlecell_counts <- function(filename) {
 #' @return Count gene expression data matrix (sparse dgCMatrix)
 #' @export
 read_cellranger_output <- function(file) {
+  .require_pkgs("Seurat", "read_cellranger_output")
   msg <- function(...) message("[playbase.ingest::read_cellranger_output] ", ...)
 
   msg("Reading 10X Cell Ranger output...")

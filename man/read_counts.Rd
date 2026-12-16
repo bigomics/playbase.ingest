@@ -24,10 +24,17 @@ Read counts data from file
 }
 \details{
 Reads the table with \code{read.as_matrix()}. Leading annotation
-columns (character columns, or names like gene/id/compound/position) are
-dropped and the remaining columns are forced to numeric. When row names are
-duplicated, the annotation column that best disambiguates them is pasted
-onto the row names.
+columns (mostly text, or names like gene/id/compound/position) are dropped.
+Text cells in the sample columns are read as missing values (NA); numbers
+written with thousands separators (1,234) are read when the file's decimal
+mark is a point. When row names are duplicated, the annotation column that
+best disambiguates them is pasted onto the row names.
+
+What was dropped or read as missing is kept for \code{pgx.checkINPUT()},
+which reports it: the dropped column names in the
+\code{"annotation_columns"} attribute, and the number of text cells per
+sample column in the \code{"text_cells"} attribute. Neither is set when
+nothing was dropped or read as missing.
 }
 \examples{
 \dontrun{

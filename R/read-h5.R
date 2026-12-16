@@ -132,7 +132,8 @@ read_h5_counts <- function(h5.file) {
     samples_df <- NULL
   }
 
-  if (is.null(counts_mat)) {
+  ## Seurat is an optional fallback: skipped when not installed
+  if (is.null(counts_mat) && requireNamespace("Seurat", quietly = TRUE)) {
     counts_mat <- tryCatch(
       {
         Seurat::Read10X_h5(h5.file)

@@ -8,6 +8,7 @@
 #'   or NULL.
 #' @export
 pgx.getGEOcounts.GEOquery <- function(accession) {
+  .require_pkgs(c("GEOquery", "Biobase"), "pgx.getGEOcounts.GEOquery")
   id <- accession
   is.valid.id <- is.GEO.id.valid(id)
   if (!is.valid.id) stop("[pgx.getGEOcounts.GEOquery] FATAL: ID is invalid. Exiting.")
@@ -29,6 +30,7 @@ pgx.getGEOcounts.GEOquery <- function(accession) {
     }
 
     if (class(gse) %in% "SummarizedExperiment") {
+      .require_pkgs("SummarizedExperiment", "pgx.getGEOcounts.GEOquery")
       counts <- try(SummarizedExperiment::assay(gse), silent = TRUE)
       meta <- try(as.data.frame(SummarizedExperiment::colData(gse)), silent = TRUE)
       if (inherits(counts, "try-error")) {
@@ -95,6 +97,7 @@ pgx.getGEOcounts.GEOquery <- function(accession) {
         }
         file <- destfile
         if (ext == ".csv.gz") {
+          .require_pkgs("R.utils", "pgx.getGEOcounts.GEOquery")
           R.utils::gunzip(destfile, remove = TRUE)
           file <- gsub(".gz", "", destfile)
         }
@@ -197,6 +200,7 @@ pgx.getGEOcounts.GEOquery <- function(accession) {
 #' @return A character vector of gene symbols, or NULL if symbols could not be extracted.
 #' @export
 pgx.getSymbolFromFeatureData <- function(fdata) {
+  .require_pkgs(c("org.Hs.eg.db", "AnnotationDbi"), "pgx.getSymbolFromFeatureData")
   symbol <- NULL
 
   ## SYMBOL column

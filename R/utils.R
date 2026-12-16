@@ -2,6 +2,23 @@
 ## elsewhere. Kept unexported so the two packages share no API; see
 ## playbase.preprocess for the same leaf-owns-its-helpers convention.
 
+## Optional packages (Suggests) are checked where they are used, so the
+## upload core runs with Imports only. The caller names itself in the message.
+#' @noRd
+.require_pkgs <- function(pkgs, fn) {
+  missing <- pkgs[!vapply(pkgs, requireNamespace, logical(1), quietly = TRUE)]
+  if (length(missing) > 0) {
+    stop(
+      fn, "() needs the ", paste0("'", missing, "'", collapse = ", "),
+      if (length(missing) > 1) " packages" else " package",
+      "; install ", if (length(missing) > 1) "them" else "it",
+      " to use this function.",
+      call. = FALSE
+    )
+  }
+  invisible(TRUE)
+}
+
 #' @noRd
 make_unique <- function(s, sep = ".") {
   s[is.na(s)] <- "NA"
@@ -246,6 +263,12 @@ contrasts.convertToLabelMatrix <- function(contrasts, samples) {
       new.contrasts <- contrasts[grp, , drop = FALSE]
       rownames(new.contrasts) <- rownames(samples)
     }
+  }
+
+  ## new: sample-wise label matrix, put in sample order. A sample without a
+  ## row gets NA.
+  if (is.sample.contrast && !is.group.contrast && !is.numeric.contrast) {
+    new.contrasts <- contrasts[match(rownames(samples), rownames(contrasts)), , drop = FALSE]
   }
 
   ## always clean up

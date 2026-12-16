@@ -73,3 +73,30 @@ test_that("checkINPUT function handles invalid contrast names", {
   colnames(df_contrasts) <- c("sample1_sample2", "sample2_sample3")
   expect_equal(playbase.ingest::pgx.checkINPUT(df_contrasts, "CONTRASTS")$PASS, FALSE)
 })
+
+test_that("checkINPUT reports what read_counts left out", {
+  raw <- data.frame(
+    symbol = c("A1BG", "A2M", "AAAS"),
+    s1 = c(10, 11, 12), s2 = c("n/a", "21", "22"),
+    row.names = c("f1", "f2", "f3")
+  )
+  counts <- suppressMessages(playbase.ingest::read_counts(raw))
+  check_result <- playbase.ingest::pgx.checkINPUT(counts, "COUNTS")
+  expect_true(check_result$PASS)
+  expect_equal(check_result$checks$e32, "symbol")
+  expect_equal(check_result$checks$e33, "s2 (1)")
+})
+
+test_that("checkINPUT flags negative raw counts but not log-scale values", {
+  counts <- matrix(c(1500, 2000, 3000, 4000, -500, 2500), nrow = 3,
+                   dimnames = list(paste0("gene", 1:3), c("s1", "s2")))
+  check_result <- playbase.ingest::pgx.checkINPUT(counts, "COUNTS")
+  expect_true(check_result$PASS)
+  expect_equal(check_result$checks$e34, "s2 (1)")
+
+  npx <- matrix(c(-2.1, 0.5, 3.2, 1.1, -0.7, 2.4), nrow = 3,
+                dimnames = list(paste0("protein", 1:3), c("s1", "s2")))
+  check_result <- playbase.ingest::pgx.checkINPUT(npx, "COUNTS")
+  expect_null(check_result$checks$e34)
+  expect_false(is.null(check_result$checks$e29))
+})

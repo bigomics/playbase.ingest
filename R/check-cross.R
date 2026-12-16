@@ -84,6 +84,16 @@ pgx.crosscheckINPUT <- function(
   }
 
   if (!is.null(samples) && !is.null(contrasts)) {
+    # Contrasts given per sample (rows named by sample) need a row for every sample.
+    SAMPLE_NAMES_MISSING_IN_CONTRASTS <- NULL
+    if (NROW(contrasts) > 0 && all(rownames(contrasts) %in% rownames(samples))) {
+      SAMPLE_NAMES_MISSING_IN_CONTRASTS <- setdiff(rownames(samples), rownames(contrasts))
+    }
+    if (length(SAMPLE_NAMES_MISSING_IN_CONTRASTS) > 0 && PASS) {
+      check_return$e35 <- SAMPLE_NAMES_MISSING_IN_CONTRASTS
+      PASS <- FALSE
+    }
+
     # Conver contrasts and Check that rows names of contrasts match rownames of samples.
     contrasts_check_results <- contrasts_conversion_check(samples, contrasts, PASS)
 
@@ -93,6 +103,14 @@ pgx.crosscheckINPUT <- function(
     }
 
     contrasts <- contrasts_check_results$CONTRASTS
+
+    # Every group a comparison names must hold samples.
+    GROUPS_WITHOUT_SAMPLES <- NULL
+    if (PASS) GROUPS_WITHOUT_SAMPLES <- groups_without_samples(contrasts)
+    if (length(GROUPS_WITHOUT_SAMPLES) > 0) {
+      check_return$e36 <- GROUPS_WITHOUT_SAMPLES
+      PASS <- FALSE
+    }
 
     # Check that rownames(samples) match long contrast rownames.
 
@@ -118,6 +136,27 @@ pgx.crosscheckINPUT <- function(
       PASS = PASS
     )
   )
+}
+
+## Groups named by the comparisons of a sample-wise label matrix
+## ("pheno:A_vs_B@x") that label no sample, as "comparison: group". A group is
+## matched as playbase::makeContrastsFromLabelMatrix() matches it: exactly when
+## every label is one of the two groups, else by case-insensitive prefix.
+#' @noRd
+groups_without_samples <- function(contrasts) {
+  comparisons <- grep("_vs_", colnames(contrasts), value = TRUE)
+  missing <- lapply(comparisons, function(name) {
+    groups <- strsplit(name, "_vs_")[[1]][1:2]
+    groups <- c(sub(".*:", "", groups[1]), sub("@.*", "", groups[2]))
+    labels <- setdiff(trimws(contrasts[, name]), c(NA, ""))
+    found <- if (all(labels %in% groups)) {
+      groups %in% labels
+    } else {
+      vapply(groups, function(g) any(startsWith(toupper(labels), toupper(g))), logical(1))
+    }
+    if (!all(found)) paste0(name, ": ", groups[!found])
+  })
+  unlist(missing)
 }
 
 #' Convert contrasts to a sample-wise label matrix and check it
