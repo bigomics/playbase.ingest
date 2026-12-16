@@ -38,10 +38,17 @@ read_files <- function(dir = ".", pattern = NULL) {
 #' @param paste_char Unused; kept for backward compatibility.
 #'
 #' @details Reads the table with \code{read.as_matrix()}. Leading annotation
-#' columns (character columns, or names like gene/id/compound/position) are
-#' dropped and the remaining columns are forced to numeric. When row names are
-#' duplicated, the annotation column that best disambiguates them is pasted
-#' onto the row names.
+#' columns (mostly text, or names like gene/id/compound/position) are dropped.
+#' Text cells in the sample columns are read as missing values (NA); numbers
+#' written with thousands separators (1,234) are read when the file's decimal
+#' mark is a point. When row names are duplicated, the annotation column that
+#' best disambiguates them is pasted onto the row names.
+#'
+#' What was dropped or read as missing is kept for \code{pgx.checkINPUT()},
+#' which reports it: the dropped column names in the
+#' \code{"annotation_columns"} attribute, and the number of text cells per
+#' sample column in the \code{"text_cells"} attribute. Neither is set when
+#' nothing was dropped or read as missing.
 #'
 #' @return Numeric matrix (features x samples).
 #'
@@ -51,8 +58,11 @@ read_files <- function(dir = ".", pattern = NULL) {
 #' }
 #' @export
 read_counts <- function(file, first = FALSE, unique = FALSE, paste_char = "_") {
+  dec <- "."
   if (is.character(file)) {
     df <- read.as_matrix(file, as.char = FALSE)
+    dec <- detect_decimal(file)
+    if (dec == "," && detect_delim(file) == ",") dec <- "."
   } else if (is.matrix(file) || is.data.frame(file)) {
     df <- file
   } else {
@@ -60,14 +70,27 @@ read_counts <- function(file, first = FALSE, unique = FALSE, paste_char = "_") {
     return(NULL)
   }
 
-  ## determine column types (NEED RETHINK!)
-  df1 <- type.convert(data.frame(head(df, 20), check.names = FALSE), as.is = TRUE)
-  col.type <- sapply(df1, class)
+  ## Read the text columns as numbers once. A column is annotation when most
+  ## of its values are text, or when its name says so; a sample column with a
+  ## few stray text cells ("n/a", "-") stays a sample column.
+  is.text <- if (is.data.frame(df)) {
+    !vapply(df, is.numeric, logical(1))
+  } else {
+    rep(!is.numeric(df), ncol(df))
+  }
+  values <- vector("list", ncol(df))
+  n.text <- n.number <- stats::setNames(numeric(ncol(df)), colnames(df))
+  for (j in which(is.text)) {
+    x <- as.character(df[, j])
+    values[[j]] <- parse_numbers(x, dec)
+    missing <- is.na(values[[j]])
+    n.number[j] <- sum(!missing)
+    n.text[j] <- sum(!trimws(x[missing]) %in% c(NA, "", "NA", "na", "NaN"))
+  }
   xannot.names <- "gene|^id$$|metabolite|compound|position|phospo.*site" ## possible numeric annotations
   is.xannot <- grepl(xannot.names, tolower(colnames(df)))
-  char.cols <- which(col.type == "character" | is.xannot)
+  char.cols <- which(n.text > n.number | is.xannot)
   last.charcol <- tail(char.cols, 1)
-  last.charcol
 
   ## NEED RETHINK. if the rownames are not unique, and some more
   ## character columns exists, then search for best column and paste
@@ -76,33 +99,56 @@ read_counts <- function(file, first = FALSE, unique = FALSE, paste_char = "_") {
     ndup <- sapply(char.cols, function(k) {
       sum(duplicated(paste0(rownames(df), "_", df[, k])))
     })
-    ndup
     sel <- names(which.min(ndup))
     rownames(df) <- paste0(rownames(df), "_", df[, sel])
   }
 
-  ## As expression values we take all columns after the last character
+  ## As expression values we take all columns after the last annotation
   ## column (if any).
-  if (length(last.charcol)) {
-    message("[read_counts] extra annotation columns = ", paste(1:last.charcol, collapse = " "))
-    df <- df[, (last.charcol + 1):ncol(df)]
+  keep <- seq_len(ncol(df)) > max(0, last.charcol)
+  dropped <- colnames(df)[!keep]
+  if (length(dropped)) {
+    message("[read_counts] extra annotation columns = ", paste(dropped, collapse = " "))
   }
-
-  ## convert to numeric if needed (probably yes...)
-  is.numeric.matrix <- all(apply(head(df, 20), 2, is.numeric))
-  if (!is.numeric.matrix) {
-    message("[read_counts] force to numeric values")
-    rn <- rownames(df)
-    suppressWarnings(df <- apply(df, 2, as.numeric))
-    rownames(df) <- rn
+  if (any(is.text[keep])) {
+    kept <- which(keep)
+    for (j in kept[!is.text[kept]]) values[[j]] <- as.numeric(df[, j])
+    counts <- matrix(unlist(values[kept]), nrow(df),
+      dimnames = list(rownames(df), colnames(df)[kept])
+    )
+  } else {
+    counts <- df[, keep, drop = FALSE]
   }
+  text.cells <- n.text[keep & n.text > 0]
+  if (length(dropped)) attr(counts, "annotation_columns") <- dropped
+  if (length(text.cells)) attr(counts, "text_cells") <- text.cells
 
   ## when multiple feature names, should we take only first feature?
-  if (first) rownames(df) <- first_feature(rownames(df))
+  if (first) rownames(counts) <- first_feature(rownames(counts))
 
   ## if rownames are duplicated, we append a number behing
-  if (unique) rownames(df) <- make_unique(rownames(df))
-  return(df)
+  if (unique) rownames(counts) <- make_unique(rownames(counts))
+  return(counts)
+}
+
+## Numbers in one column of a table, NA for cells that are not numbers.
+## Thousands separators are read only when the decimal mark is a point
+## ("1,234" -> 1234); with a decimal comma "1,5" is 1.5.
+#' @noRd
+parse_numbers <- function(x, dec = ".") {
+  values <- suppressWarnings(as.numeric(x))
+  retry <- which(is.na(values) & !is.na(x))
+  if (length(retry)) {
+    y <- x[retry]
+    if (dec == ",") {
+      y <- sub(",", ".", y, fixed = TRUE)
+    } else {
+      grouped <- grepl("^[-+]?[0-9]{1,3}(,[0-9]{3})+(\\.[0-9]*)?$", y)
+      y[grouped] <- gsub(",", "", y[grouped], fixed = TRUE)
+    }
+    values[retry] <- suppressWarnings(as.numeric(y))
+  }
+  values
 }
 
 #' Read samples data from file

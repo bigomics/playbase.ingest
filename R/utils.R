@@ -265,6 +265,12 @@ contrasts.convertToLabelMatrix <- function(contrasts, samples) {
     }
   }
 
+  ## new: sample-wise label matrix, put in sample order. A sample without a
+  ## row gets NA.
+  if (is.sample.contrast && !is.group.contrast && !is.numeric.contrast) {
+    new.contrasts <- contrasts[match(rownames(samples), rownames(contrasts)), , drop = FALSE]
+  }
+
   ## always clean up
   new.contrasts <- as.matrix(new.contrasts)
   new.contrasts <- apply(new.contrasts, 2, as.character)

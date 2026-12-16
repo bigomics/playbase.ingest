@@ -18,6 +18,15 @@ pgx.checkINPUT <- function(
   check_return <- list()
 
   if (datatype == "COUNTS" || datatype == "EXPRESSION") {
+    # what read_counts() left out: leading annotation columns, and text cells
+    # in sample columns, read as missing values
+    if (length(attr(df, "annotation_columns"))) {
+      check_return$e32 <- attr(df, "annotation_columns")
+    }
+    if (length(attr(df, "text_cells"))) {
+      check_return$e33 <- cells_per_column(attr(df, "text_cells"))
+    }
+
     ## Sparse matrices (e.g. dgCMatrix from h5 scRNA-seq reads) cannot have character
     ## columns by definition, so skip the character-class check entirely. This avoids
     ## both the O(n_cols) vapply overhead and R's internal as.matrix() coercion that
@@ -119,6 +128,15 @@ pgx.checkINPUT <- function(
     check.log <- is_logged(df_clean)
     if (check.log) {
       check_return$e29 <- "Possible log transformed counts detected."
+    }
+
+    # raw counts and intensities cannot be negative; log-scale values (e29),
+    # such as NPX, can
+    if (datatype == "COUNTS" && !check.log) {
+      n_negative <- Matrix::colSums(df_clean < 0, na.rm = TRUE)
+      if (any(n_negative > 0)) {
+        check_return$e34 <- cells_per_column(n_negative[n_negative > 0])
+      }
     }
 
     # check min amount of features
@@ -243,3 +261,7 @@ pgx.checkINPUT <- function(
     )
   )
 }
+
+## "column (n)" per column, from a named count of cells per column.
+#' @noRd
+cells_per_column <- function(n) paste0(names(n), " (", n, ")")
