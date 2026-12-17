@@ -189,12 +189,18 @@ read_contrasts <- function(file) {
 #'
 #' Keeps the annotation (character) columns and drops trailing numeric
 #' columns such as intensities. Duplicated row names get the best
-#' disambiguating column pasted on.
+#' disambiguating column pasted on. When the feature names encode a
+#' multi-omics prefix (\code{gx:}, \code{px:}, ...), a UniProt species
+#' mnemonic suffix, or a PTM position, those are added as the
+#' \code{data_type}, \code{uniprot_species} and \code{ptm_position}
+#' columns.
 #'
 #' @param file Path to the file, or a matrix/data frame already read.
 #' @param unique Unused; kept for backward compatibility.
 #' @return Annotation matrix with features in rows, or NULL when the file has
-#'   no annotation columns.
+#'   no annotation columns and its feature names carry none of that metadata.
+#'   A counts-only file whose feature names do encode metadata returns a
+#'   matrix with just the inferred column(s).
 #' @export
 read_annot <- function(file, unique = TRUE) {
   if (is.character(file)) {
@@ -207,7 +213,7 @@ read_annot <- function(file, unique = TRUE) {
     message("[read_annot] ERROR: input not valid.")
     return(NULL)
   }
-  df <- data.frame(df, check.names = FALSE)
+  df <- as.matrix(df)
 
   ## add column title
   if (colnames(df)[1] == "") colnames(df)[1] <- "row.names"
@@ -222,6 +228,21 @@ read_annot <- function(file, unique = TRUE) {
   last.charcol <- tail(char.cols, 1)
   last.charcol
 
+  ## if the rownames are not unique, and some more character columns
+  ## exists, then search for best column and paste after rownames
+  ## (first column). Done before dropping columns, and on the matrix so
+  ## repeated row names are not made unique by data.frame().
+  if (sum(duplicated(df[, 1])) && length(char.cols) > 1) {
+    cand <- setdiff(char.cols, 1L)
+    ndup <- sapply(cand, function(k) {
+      sum(duplicated(paste0(df[, 1], "_", df[, k])))
+    })
+    names(ndup) <- colnames(df)[cand]
+    ndup
+    sel <- names(which.min(ndup))[1]
+    rownames(df) <- paste0(rownames(df), "_", df[, sel])
+  }
+
   ## drop numerical columns (these can be intensities). We check if we
   ## have equal or more than two columns. First column are rownames.
   if (length(char.cols) && last.charcol >= 2) {
@@ -232,41 +253,49 @@ read_annot <- function(file, unique = TRUE) {
 
   ## extend gene annotation table with prefix/postfix information
   probes <- rownames(df)
-  has.ptm_position    <- mean(grepl("_[STYKRNC][0-9]+$|_[0-9]+$",probes)) > 0.33
-  has.uniprot_species <- mean(grepl("_[9A-Z]{3,5}$",probes)) > 0.88
-  has.multiomics      <- mean(grepl("[A-Za-z0-9]+:",probes)) > 0.88
+  n <- length(probes)
+  has.ptm_position <- n > 0 && mean(
+    grepl("_[STYKRNC][0-9]+$|[|][STYKRNC][0-9]+([|]|$)", probes)
+  ) > 0.33
+  has.uniprot_species <- n > 0 && mean(grepl("_[9A-Z]{3,5}$", probes)) > 0.88
+  has.multiomics <- n > 0 && mean(grepl("^[A-Za-z][A-Za-z0-9]*:", probes)) > 0.88
 
-  prefix <- ifelse(grepl(":",probes), sub(":.*","",probes), "")
-  postfix <- ifelse(grepl("_",probes), sub(".*_","",probes), "")
-  if(has.multiomics) {
+  if (has.multiomics) {
     message("multi-omics detected in feature names")
-    df$data_type <- prefix
+    df <- cbind(df, data_type = sub(":.*", "", probes))
   }
-  if(has.uniprot_species) {
+  if (has.uniprot_species) {
     message("uniprot_species detected in feature names")
-    df$species <- postfix
+    df <- cbind(df, uniprot_species = sub(".*_", "", probes))
   }
-  if(has.ptm_position) {
+  if (has.ptm_position) {
     message("ptm_position detected in feature names")
-    df$ptm_position <- postfix
+    df <- cbind(df, ptm_position = extract_ptm_position(probes))
   }
 
   ## if null or empty return NULL
-  if(is.null(df) || NCOL(df)==0) return(NULL)
-
-  ## if the rownames are not unique, and some more character columns
-  ## exists, then search for best column and paste after rownames
-  ## (first column).
-  if (sum(duplicated(df[, 1])) && ncol(df) >= 2) {
-    ndup <- sapply(2:ncol(df), function(k) {
-      sum(duplicated(paste0(df[, 1], "_", df[, k])))
-    })
-    ndup
-    sel <- names(which.min(ndup))[1]
-    rownames(df) <- paste0(rownames(df), "_", df[, sel])
-  }
+  if (is.null(df) || NCOL(df) == 0) return(NULL)
 
   return(df)
+}
+
+## Extract the PTM site from feature names such as P12345_S267 or a
+## CPTAC-style sp|P12345|GENE_HUMAN|S267| token.
+#' @noRd
+extract_ptm_position <- function(probes) {
+  pos <- rep(NA_character_, length(probes))
+  suffix <- grepl("_[STYKRNC][0-9]+$", probes)
+  pos[suffix] <- sub(".*_", "", probes[suffix])
+  pipe <- !suffix & grepl("[|][STYKRNC][0-9]+([|]|$)", probes)
+  pos[pipe] <- vapply(
+    strsplit(probes[pipe], "|", fixed = TRUE),
+    function(tokens) {
+      hit <- grep("^[STYKRNC][0-9]+$", tokens, value = TRUE)
+      if (length(hit)) hit[1] else NA_character_
+    },
+    character(1)
+  )
+  pos
 }
 
 #' First name of multi-feature IDs
