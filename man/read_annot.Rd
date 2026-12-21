@@ -13,10 +13,16 @@ read_annot(file, unique = TRUE)
 }
 \value{
 Annotation matrix with features in rows, or NULL when the file has
-  no annotation columns.
+  no annotation columns and its feature names carry none of that metadata.
+  A counts-only file whose feature names do encode metadata returns a
+  matrix with just the inferred column(s).
 }
 \description{
 Keeps the annotation (character) columns and drops trailing numeric
 columns such as intensities. Duplicated row names get the best
-disambiguating column pasted on.
+disambiguating column pasted on. When the feature names encode a
+multi-omics prefix (\code{gx:}, \code{px:}, ...), a UniProt species
+mnemonic suffix, or a PTM position, those are added as the
+\code{data_type}, \code{uniprot_species} and \code{ptm_position}
+columns.
 }
